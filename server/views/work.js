@@ -271,7 +271,7 @@ function boardPage(o) {
   const noPrepay = rows.filter(r => !stageOf(r.w).finished && !r.m.prepaid).length;
   const KEYS = ['prep', 'work', 'print', 'ready'];
   const jump = groups.map((g, i) => [KEYS[i], g[0].name.split(' ')[0], g[1].length, i]).concat([['ready', 'Готово', ready.length, 3]]).filter(x => x[2]);
-  const body = html`${flash(o)}<div class="head wk-headrow"><h1 class="h1 wk-h1">Работа</h1><a class="b b--main b--sm" href="/admin/new">+ Новый класс</a></div>
+  const body = html`${flash(o)}<div class="head wk-headrow" data-work-board><h1 class="h1 wk-h1">Работа</h1><a class="b b--main b--sm" href="/admin/new">+ Новый класс</a></div>
 ${sectionTabs('work', q, o.newLeads)}
 ${o.voting && o.voting.length ? html`<section class="card wk-votes">
   <div class="card__h"><h2 class="h">Голосования</h2></div>
@@ -285,7 +285,7 @@ ${seasonNav(o, '/admin/work')}
 ${soon.length ? html`<section class="card wk-soon">
   <div class="card__h"><h2 class="h">Ближайшие съёмки</h2>${soon.length > SOON_SHOWN ? html`<span class="muted small">всего ${soon.length}</span>` : ''}</div>
   <ul>${soon.slice(0, SOON_SHOWN).map(x => soonItem(x, o.today))}</ul>
-  ${soon.length > SOON_SHOWN ? html`<details class="wk-soon__more"><summary>Все съёмки по порядку · ещё ${soon.length - SOON_SHOWN}</summary><ul>${soon.slice(SOON_SHOWN).map(x => soonItem(x, o.today))}</ul></details>` : ''}
+  ${soon.length > SOON_SHOWN ? html`<details class="wk-soon__more" id="upcoming-shoots"><summary>Все съёмки по порядку · ещё ${soon.length - SOON_SHOWN}</summary><ul>${soon.slice(SOON_SHOWN).map(x => soonItem(x, o.today))}</ul></details>` : ''}
 </section>` : ''}
 ${rows.length ? html`<div class="wk-views"><nav class="wk-view" aria-label="Как показать">
   <a href="/admin/work${q}"${o.by !== 'school' ? raw(' aria-current="page"') : ''}>По этапам</a>
@@ -918,16 +918,16 @@ function designerHome(o) {
   const home = '/d/' + o.designer.token;
   const groups = D_ORDER.map(st => [st, o.rows.filter(r => r.w.status === st && !waiting(r))]).filter(g => g[1].length);
   const later = o.rows.filter(waiting);
-  const card = r => html`<a class="row wk-row" href="${home}/c/${r.c.id}" data-find="${r.c.title} ${r.c.school}">
+  const card = r => html`<a class="row wk-row" href="${home}/c/${r.c.id}" data-find="${r.c.title} ${r.c.school} ${r.w.city}">
     <span class="wk-row__main">
-      <b>${r.c.title}</b> <span class="muted">${r.c.school}</span>
+      <b>${r.c.title}</b> <span class="muted">${r.c.school}${r.w.city ? ' · ' + r.w.city : ''}</span>
       <span class="wk-meta">${shootIcons(r.w)}${r.pk && r.pk.total ? pkLine(r.pk) : ''}${waiting(r) ? '' : partsDots(r.w.done)}${r.open ? html`<span class="wk-warn">${fixesN(r.open)}</span>` : ''}</span>
     </span>
   </a>`;
   const body = html`<h1 class="h1">Классы</h1>
 <p class="muted small wk-lead">Сверху классы с новыми правками. Один силуэт: индивидуальная съёмка, три: групповая. Красный: даты нет, жёлтый: дата назначена, зелёный: отсняли.</p>
 ${o.rows.length ? '' : html`<div class="card empty"><h2 class="h">Пока классов нет</h2><p class="muted">Они появятся, когда Артур запишет класс.</p></div>`}
-${o.rows.length > 5 ? html`<label class="search"><span class="sr">Поиск</span><input type="search" placeholder="Найти класс или школу" data-search autocomplete="off"></label>
+${o.rows.length > 5 ? html`<label class="search"><span class="sr">Поиск</span><input type="search" placeholder="Класс, школа или город" data-search autocomplete="off"></label>
 <p class="muted small search__none" hidden>Ничего не нашлось</p>` : ''}
 ${groups.map(g => g[0] === 'printed'
     ? html`<details class="group" data-group><summary class="group__h">${statusChip('printed')} <span>${g[1].length}</span></summary><div class="rows">${g[1].map(card)}</div></details>`
@@ -950,7 +950,7 @@ function designerClass(o) {
   const allQuotes = quotes.map(s => numLabel(nums.get(s.id)) + ' ' + s.name + '\n' + s.quote).join('\n\n');
   const body = html`<a class="back" href="${home}">← Все классы</a>
 <div class="head head--class">
-  <div><h1 class="h1">${c.title}</h1><p class="muted">${c.school} · ${c.year}</p></div>
+  <div><h1 class="h1">${c.title}</h1><p class="muted">${c.school}${w.city ? ' · ' + w.city : ''} · ${c.year}</p></div>
 </div>
 
 <section class="card wk-dhead">
@@ -996,6 +996,7 @@ ${open.length ? html`<section class="card wk-open" id="fixes">
     ${thumbs(pk, st)}
     ${retouchLine(pk, st)}
     ${st.quote ? html`<blockquote class="wk-q">${st.quote}</blockquote><button class="wk-copy" type="button" data-copy="${st.quote}">Скопировать цитату</button>` : html`<p class="muted small">Цитаты пока нет</p>`}
+    ${st.wish_shared && st.wish ? html`<p class="wk-lab">Пожелание себе в будущее</p><blockquote class="wk-q">${st.wish}</blockquote><button class="wk-copy" type="button" data-copy="${st.wish}">Скопировать пожелание</button>` : ''}
   </div>`;
   }) : html`<p class="muted small">Список учеников появится, когда Артур начнёт отбор фото.</p>`}
 </section>
@@ -1056,7 +1057,7 @@ function layoutCard(l, href, designer) {
 
 // Выбор классного руководителя для дизайнера: два фото и пожелание классу
 function teacherBlock(pk, num) {
-  if (!pk || !pk.teacher || (!pk.teacher.n && !pk.teacher.wish)) return '';
+  if (!pk || !pk.teacher || (!pk.teacher.n && !pk.teacher.name && !pk.teacher.wish)) return '';
   const t = pk.teacher;
   const ph = (x, role) => x ? html`<figure class="pk-ph"><a href="/f/${pk.album.slug}/p/${x.id}.jpg?v=${x.ver}" target="_blank" rel="noopener" title="${x.path}"><img src="/f/${pk.album.slug}/p/${x.id}-sm.jpg?v=${x.ver}" alt="${role}" loading="lazy"></a><figcaption><b>${role}</b><span class="muted wk-file">${x.path.split('/').pop()}</span></figcaption></figure>` : '';
   const chosen = t.picks.cover || t.picks.list;

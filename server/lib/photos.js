@@ -101,6 +101,7 @@ const COLUMNS = [
   ['pk_personal', 'retouch', "TEXT NOT NULL DEFAULT ''"],
   // пожелание себе в будущее, код входа ученика, когда Артур отметил ретушь сделанной
   ['pk_students', 'wish', "TEXT NOT NULL DEFAULT ''"],
+  ['pk_students', 'wish_shared', 'INTEGER NOT NULL DEFAULT 0'],
   ['pk_students', 'pin', "TEXT NOT NULL DEFAULT ''"],
   ['pk_students', 'phone', "TEXT NOT NULL DEFAULT ''"],
   ['pk_students', 'telegram', "TEXT NOT NULL DEFAULT ''"],
@@ -472,6 +473,11 @@ class Photos {
     const q = cleanText(text, WISH_MAX);
     this.db.prepare('UPDATE pk_students SET wish = ? WHERE class_id = ? AND id = ?').run(q, classId, studentId);
     return q;
+  }
+
+  shareWish(classId, studentId, shared) {
+    this.db.prepare('UPDATE pk_students SET wish_shared = ? WHERE class_id = ? AND id = ?')
+      .run(shared ? 1 : 0, classId, studentId);
   }
 
   // Код ученик придумывает сам при первом входе. Только если кода ещё нет: два человека,

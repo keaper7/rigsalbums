@@ -1626,6 +1626,7 @@ function createApp(cfg) {
       retouch: Object.fromEntries(mine.filter(x => x.retouch).map(x => [x.id, x.retouch])),
       quote: p.me ? p.me.quote : '',
       wish: p.me ? p.me.wish : '',
+      wishShared: Boolean(p.me && p.me.wish_shared),
       wfolio: p.album.wfolio || '',
       slim: !!p.album.slim_at,
       me: p.me ? { id: p.me.id, name: p.me.name } : null,
@@ -1775,12 +1776,12 @@ function createApp(cfg) {
     H.json(ctx.res, 200, pickState(p));
   });
 
-  function pickWrite(name, fn) {
+  function pickWrite(name, fn, allowClosed = false) {
     r.post('/f/:slug/' + name, ctx => {
       const p = pickCtx(ctx);
       if (!p) return H.json(ctx.res, 404, { error: 'not_found' });
       if (!pickLimit.hit((p.me ? 's' + p.me.id : 'a') + ':' + ctx.ip)) return H.json(ctx.res, 429, { error: 'Слишком часто. Подождите минуту' });
-      if (p.album.closed_at && !p.admin) return H.json(ctx.res, 409, { error: 'Отбор уже закрыт', state: pickState(p) });
+      if (p.album.closed_at && !p.admin && !allowClosed) return H.json(ctx.res, 409, { error: 'Отбор уже закрыт', state: pickState(p) });
       const res = fn(ctx, p, ctx.body || {});
       if (res && res.error) return H.json(ctx.res, res.status || 400, { error: res.error, state: pickState(p) });
       H.json(ctx.res, 200, pickState(p));
@@ -1815,6 +1816,13 @@ function createApp(cfg) {
     if (!p.me) return { error: 'Сначала выберите себя в списке', status: 403 };
     p.me.wish = photos.setWish(p.cls.id, p.me.id, b.text);
   });
+
+  pickWrite('wish-share', (ctx, p, b) => {
+    if (!p.me || p.admin) return { error: 'Войдите как ученик', status: 403 };
+    if (typeof b.shared !== 'boolean') return { error: 'Укажите, можно ли передать текст дизайнеру' };
+    photos.shareWish(p.cls.id, p.me.id, b.shared);
+    p.me.wish_shared = b.shared;
+  }, true);
 
   pickWrite('role', (ctx, p, b) => {
     if (!p.me) return { error: 'Сначала выберите себя в списке', status: 403 };

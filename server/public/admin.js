@@ -27,7 +27,9 @@
     if (msg && !window.confirm(msg)) { e.preventDefault(); return; }
     // Защита от двойного нажатия
     var btns = $$('button[type="submit"]', e.target);
-    setTimeout(function () { btns.forEach(function (b) { b.disabled = true; b.setAttribute('data-busy', ''); }); }, 0);
+    setTimeout(function () {
+      if (!e.defaultPrevented) btns.forEach(function (b) { b.disabled = true; b.setAttribute('data-busy', ''); });
+    }, 0);
   });
   window.addEventListener('pageshow', function () {
     $$('[data-busy]').forEach(function (b) { b.disabled = false; b.removeAttribute('data-busy'); });
@@ -120,8 +122,7 @@
 
   // Обратный отсчёт: до конца голосования или до запланированного старта
   var skew = 0;
-  var cnt = $('.count[data-now]');
-  if (cnt) skew = +cnt.getAttribute('data-now') - Date.now();
+  var countdownTimer, resultsTimer, endTimer;
   function two(n) { return (n < 10 ? '0' : '') + n; }
   function fmt(ms) {
     var s = Math.max(0, Math.floor(ms / 1000));
@@ -139,25 +140,33 @@
       t.textContent = fmt(left);
       if (left <= 0 && el.classList.contains('count') && !ended) {
         ended = true;
-        setTimeout(function () { location.reload(); }, 1500);
+        endTimer = setTimeout(function () { if (el.isConnected) location.reload(); }, 1500);
       }
     });
   }
-  if ($('[data-ends]')) { tick(); setInterval(tick, 1000); }
+  function startVoteTimers() {
+    clearInterval(countdownTimer);
+    clearInterval(resultsTimer);
+    clearTimeout(endTimer);
+    ended = false;
+    var cnt = $('.count[data-now]');
+    skew = cnt ? +cnt.getAttribute('data-now') - Date.now() : 0;
+    if ($('[data-ends]')) { tick(); countdownTimer = setInterval(tick, 1000); }
 
-  // Голоса обновляются сами, пока идёт голосование
-  var box = $('[data-refresh]');
-  if (box && window.fetch) {
+    // Голоса обновляются сами, пока открыт раздел голосования.
+    var box = $('[data-refresh]');
+    if (!box || !window.fetch) return;
+    var main = box.closest('main');
     var url = box.getAttribute('data-refresh');
-    setInterval(function () {
+    resultsTimer = setInterval(function () {
       if (document.hidden) return;
       fetch(url, { credentials: 'same-origin' }).then(function (r) {
-        if (!r.ok) return null;
+        if (!main.isConnected || !r.ok) return null;
         if (r.headers.get('X-Status') !== 'open') { location.reload(); return null; }
         return r.text();
       }).then(function (html) {
         if (!html) return;
-        var cur = $('[data-refresh]');
+        var cur = $('[data-refresh]', main);
         if (!cur) return;
         var tmp = document.createElement('div');
         tmp.innerHTML = html;
@@ -165,6 +174,8 @@
       }).catch(function () {});
     }, 8000);
   }
+  startVoteTimers();
+  document.addEventListener('admin:mounted', startVoteTimers);
 
   // =========================================================
   // Загрузка фото и видео
@@ -414,13 +425,11 @@
   });
 
   // Несохранённые правки: подсвечиваем кнопку и переспрашиваем перед уходом со страницы
-  var dirty = [];
   function markDirty(e) {
     var form = e.target.form;
     if (!form || !form.classList.contains('form') || e.target.type === 'file' || e.target.type === 'password' || e.target.hasAttribute('data-from')) return;
     if (form.classList.contains('is-dirty')) return;
     form.classList.add('is-dirty');
-    dirty.push(form);
     var btn = form.querySelector('[type=submit].b--main');
     if (btn && !form.querySelector('.dirty-note')) {
       var p = document.createElement('p');
@@ -431,15 +440,20 @@
   }
   document.addEventListener('input', markDirty);
   document.addEventListener('change', markDirty);
+  function clearDirty(form) {
+    form.classList.remove('is-dirty');
+    form.querySelector('.dirty-note')?.remove();
+  }
   document.addEventListener('submit', function (e) {
-    if (!e.defaultPrevented) dirty = dirty.filter(function (f) { return f !== e.target; });
+    // Сначала обработчики раздела решают, понадобится ли обычная отправка формы.
+    queueMicrotask(function () { if (!e.defaultPrevented) clearDirty(e.target); });
   });
   // форма сохранилась без перезагрузки (правка с фото, кабинет дизайнера) — переспрашивать не нужно
   document.addEventListener('form:saved', function (e) {
-    dirty = dirty.filter(function (f) { return f !== e.target; });
+    clearDirty(e.target);
   });
   window.addEventListener('beforeunload', function (e) {
-    if (!dirty.length) return;
+    if (!$('form.is-dirty')) return;
     e.preventDefault();
     e.returnValue = '';
     return '';
@@ -478,6 +492,7 @@
   }
   openHash();
   window.addEventListener('hashchange', openHash);
+  document.addEventListener('admin:mounted', openHash);
 
   // Помощник в телефоне (/admin/sw.js): файлы админки из памяти, а без связи — сохранённая страница, а не белый экран
   if ('serviceWorker' in navigator && location.pathname.indexOf('/admin') === 0) {

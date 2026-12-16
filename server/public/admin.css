@@ -1123,6 +1123,7 @@ p.link code { display: inline-block; max-width: 100%; word-break: break-all; tex
 .cls-tab--money { --c: #6A4C93; --b: rgba(106, 76, 147, .1); }
 .cls-tab { color: var(--c); background: var(--b); }
 .cls-tab[aria-current="page"] { background: var(--c); color: #fff; }
+.cls-tab[data-loading] { box-shadow: inset 0 0 0 1px var(--c); cursor: progress; }
 /* разделы страницы чуть отличаются цветом: заголовки карточек в тон раздела, сверху цветная кромка */
 .tone-vote .card, .tone-photos .card, .tone-layout .card, .tone-money .card { border-top: 3px solid var(--tone); }
 .tone-vote .card .h, .tone-photos .card .h, .tone-layout .card .h, .tone-money .card .h { color: var(--tone); }

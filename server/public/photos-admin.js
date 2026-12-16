@@ -1,23 +1,36 @@
 // Отбор фото в админке: загрузка папки с готовыми JPG и создание миниатюр
 // и раскладка оригиналов по папкам учеников (File System Access, Chrome на компьютере)
-(function () {
+(function (mount) {
+  'use strict';
+
+  if (window.rigsWorkspace && document.querySelector('[data-workspace-class]')) {
+    window.rigsWorkspace.register('photos-admin', mount);
+  } else {
+    mount(document, undefined, function () { location.reload(); });
+  }
+
+})(function (pageRoot, signal, refresh) {
   'use strict';
 
   var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
   var SM = 480;
   var busy = false;
+  function setBusy(on) {
+    busy = on;
+    if (signal) pageRoot.toggleAttribute('data-workspace-busy', on);
+  }
 
-  function $(s, root) { return (root || document).querySelector(s); }
+  function $(s, root) { return (root || pageRoot).querySelector(s); }
 
   // Контакты не попадают в HTML, который админка сохраняет для работы без сети.
   var contactStatus = $('[data-pk-contacts]');
   var contactLinks = $('[data-pk-contact-links]');
   if (contactStatus && contactLinks) {
-    fetch(contactStatus.dataset.pkContacts, { credentials: 'same-origin' }).then(function (r) {
+    fetch(contactStatus.dataset.pkContacts, { credentials: 'same-origin', signal: signal }).then(function (r) {
       if (!r.ok) throw new Error('Не удалось загрузить контакты');
       return r.json();
     }).then(function (contacts) {
-      document.querySelectorAll('[data-pk-contact]').forEach(function (cell) {
+      pageRoot.querySelectorAll('[data-pk-contact]').forEach(function (cell) {
         var contact = contacts[cell.dataset.pkContact];
         if (!contact || (!contact.phone && !contact.telegram)) return;
         if (contact.phone) {
@@ -35,6 +48,7 @@
         cell.hidden = false;
       });
     }).catch(function () {
+      if (signal?.aborted) return;
       contactStatus.textContent = 'Не удалось загрузить контакты. Обновите страницу.';
       contactStatus.hidden = false;
     });
@@ -52,7 +66,7 @@
     e.preventDefault();
     e.returnValue = '';
     return '';
-  });
+  }, { signal: signal });
 
   // ---------- загрузка ----------
 
@@ -164,7 +178,7 @@
     return order.map(function (s) { return '• ' + s + ': ' + by[s] + ' фото'; }).join('\n');
   }
 
-  document.addEventListener('change', function (e) {
+  pageRoot.addEventListener('change', function (e) {
     var input = e.target;
     if (!input.hasAttribute || !input.hasAttribute('data-pk-upload')) return;
     var classId = input.getAttribute('data-pk-upload');
@@ -183,7 +197,7 @@
     if (!confirm('Нашлось ' + files.length + ' фото JPG' + (skipped ? ' (другие файлы пропустим: ' + skipped + ')' : '') + ':\n\n' + summary(jobs) +
       (nested ? '\n\nВнимание: внутри есть вложенные папки. Разделами станут папки первого уровня' : '') + '\n\nЗагружаем?')) return;
 
-    busy = true;
+    setBusy(true);
     input.parentNode.classList.add('is-busy');
     state(box, 'Смотрим, что уже загружено…', 0);
     fetch('/admin/api/c/' + classId + '/photos/have', { credentials: 'same-origin' })
@@ -198,7 +212,7 @@
         (j.paths || []).forEach(function (p) { have[p] = true; });
         var queue = jobs.filter(function (f) { return !have[f.path]; });
         var total = queue.length, done = 0, failed = [], stop = '', stopCode = 0;
-        if (!total) { busy = false; input.parentNode.classList.remove('is-busy'); return state(box, 'Все ' + files.length + ' фото уже загружены', 1); }
+        if (!total) { setBusy(false); input.parentNode.classList.remove('is-busy'); return state(box, 'Все ' + files.length + ' фото уже загружены', 1); }
         state(box, 'Загружаем 0 из ' + total + '. Не закрывайте страницу', 0);
         function next() {
           var f = stop ? null : queue.shift();
@@ -220,7 +234,7 @@
             });
         }
         return Promise.all([next(), next()]).then(function () {
-          busy = false;
+          setBusy(false);
           input.parentNode.classList.remove('is-busy');
           if (stop) {
             state(box, stop + '. Загружено ' + (done - failed.length) + ' из ' + total + (stopCode === 403 ? '. Войдите и выберите папку ещё раз, догрузится остальное' : ''), 1, true);
@@ -231,18 +245,19 @@
             box.appendChild(ul);
           } else {
             state(box, 'Готово: загружено ' + total + ' фото', 1);
-            setTimeout(function () { location.reload(); }, 900);
+            setBusy(true);
+            Promise.resolve(refresh()).finally(function () { setBusy(false); });
           }
         });
       })
       .catch(function (err) {
-        busy = false;
+        setBusy(false);
         input.parentNode.classList.remove('is-busy');
         state(box, err.message || 'Не получилось загрузить', 0, true);
       });
   });
 
-  document.addEventListener('input', function (e) {
+  pageRoot.addEventListener('input', function (e) {
     if (!e.target.matches || !e.target.matches('.pk-range input[name="first"], .pk-range input[name="last"]')) return;
     var result = $('[data-pk-range-result]', e.target.closest('.pk-range'));
     if (result) result.hidden = true;
@@ -294,9 +309,9 @@
     });
   }
 
-  document.addEventListener('click', function (e) {
+  pageRoot.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('[data-pk-export]');
-    if (!btn) return;
+    if (!btn || busy) return;
     var box = $('[data-pk-export-state]');
     if (!window.showDirectoryPicker) return state(box, 'Раскладка работает в Chrome на компьютере. Откройте админку в Chrome', 0, true);
     var classId = btn.getAttribute('data-pk-export');
@@ -304,6 +319,7 @@
     var src, dst, plan, missing = [];
 
     state(box, 'Шаг 1 из 2: выберите папку с оригиналами (ту же, что загружали)', 0);
+    setBusy(true);
     showDirectoryPicker({ id: 'pk-src', mode: 'read' })
       .then(function (h) {
         src = h;
@@ -329,7 +345,7 @@
         return dst.getDirectoryHandle(title, { create: true });
       })
       .then(function (out) {
-        busy = true;
+        setBusy(true);
         btn.disabled = true;
         var jobs = [];
         var quotes = [];
@@ -407,6 +423,6 @@
         if (err && err.name === 'AbortError') return state(box, 'Отменено', 0);
         state(box, (err && err.message) || 'Не получилось разложить', 0, true);
       })
-      .then(function () { busy = false; btn.disabled = false; });
+      .then(function () { setBusy(false); btn.disabled = false; });
   });
-})();
+});

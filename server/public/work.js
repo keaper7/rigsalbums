@@ -1,8 +1,17 @@
 // Работа над альбомами: форма правки у Артура и действия дизайнера без перезагрузки формы
-(function () {
+(function (mount) {
   'use strict';
 
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  if (window.rigsWorkspace && document.querySelector('[data-workspace-class]')) {
+    window.rigsWorkspace.register('work', mount);
+  } else {
+    mount(document, undefined, function () { location.reload(); });
+  }
+
+})(function (pageRoot, signal, refresh) {
+  'use strict';
+
+  function $$(sel, root) { return Array.prototype.slice.call((root || pageRoot).querySelectorAll(sel)); }
 
   function toast(text, bad) {
     var t = document.querySelector('.toast');
@@ -41,6 +50,7 @@
   // После действия страница обновляется на том же месте
   var KEY = 'wk-scroll:' + location.pathname;
   function reload() {
+    if (signal) return refresh();
     try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) {}
     location.reload();
   }
@@ -62,7 +72,7 @@
       btns.forEach(function (b) { b.disabled = false; });
       toast(err.message, true);
     });
-  }, true);
+  }, { capture: true, signal: signal });
 
   // Галочки «что сделано» сохраняются сразу
   $$('input[data-part]').forEach(function (cb) {
@@ -81,6 +91,7 @@
       var box = cb.closest('[data-stage]');
       var before = document.querySelector('.wk-stg.is-now');
       cb.disabled = true;
+      if (signal) cb.setAttribute('data-workspace-busy', '');
       quick(cb.getAttribute('data-url'), {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfMeta ? csrfMeta.getAttribute('content') : '' },
@@ -94,7 +105,7 @@
         cb.closest('li').classList.toggle('is-on', cb.checked);
         var nowIndex = before ? +before.getAttribute('data-stage') : -1;
         // класс перешёл на другой этап — перерисуем страницу, чтобы открылся нужный
-        if (j.stage !== nowIndex) { toast(j.finished ? 'Класс готов' : 'Следующий этап'); setTimeout(reload, 500); return; }
+        if (j.stage !== nowIndex) { toast(j.finished ? 'Класс готов' : 'Следующий этап'); return reload(); }
         var n = box.querySelectorAll('input[data-step]:checked').length;
         var all = box.querySelectorAll('input[data-step]').length;
         var c = box.querySelector('[data-stage-count]');
@@ -103,7 +114,7 @@
       }, function (err) {
         cb.checked = !cb.checked;
         toast(err.message, true);
-      }).then(function () { cb.disabled = false; });
+      }).then(function () { cb.disabled = false; cb.removeAttribute('data-workspace-busy'); });
     });
   });
 
@@ -144,6 +155,7 @@
       });
     });
     f.addEventListener('submit', function (e) {
+      if (e.defaultPrevented) return;
       var files = [];
       $$('.wk-pick', f).forEach(function (l) {
         if (l.hidden) return;
@@ -156,6 +168,7 @@
       var btn = f.querySelector('button[type=submit]');
       btn.disabled = true;
       btn.textContent = 'Сохраняем…';
+      if (signal) f.setAttribute('data-workspace-busy', '');
       var token = csrfMeta ? csrfMeta.getAttribute('content') : '';
       fetchJson(f.getAttribute('data-api'), {
         method: 'POST', credentials: 'same-origin',
@@ -175,12 +188,16 @@
           });
         }, Promise.resolve()).then(function () {
           saved(f);
-          location.href = location.pathname + '?m=' + (failed ? 'fixpart' : 'fix') + '#fixes';
+          var next = location.pathname + '?m=' + (failed ? 'fixpart' : 'fix') + '#fixes';
+          if (signal) return refresh(next);
+          location.href = next;
         });
       }).catch(function (err) {
+        toast(err.message, true);
+      }).finally(function () {
+        f.removeAttribute('data-workspace-busy');
         btn.disabled = false;
         btn.textContent = 'Добавить правку';
-        toast(err.message, true);
       });
     });
   });
@@ -259,7 +276,7 @@
 
   // Открыть ученика по ссылке #st-12
   if (/^#st-/.test(location.hash)) {
-    var d = document.querySelector(location.hash);
+    var d = document.getElementById(location.hash.slice(1));
     if (d && d.tagName === 'DETAILS') d.open = true;
   }
   // Индивидуальный дизайн: поле с комментарием видно, только когда отмечено
@@ -267,4 +284,4 @@
     var box = cb.form.querySelector('[data-design-text]');
     cb.addEventListener('change', function () { box.hidden = !cb.checked; if (cb.checked) box.querySelector('textarea').focus(); });
   });
-})();
+});

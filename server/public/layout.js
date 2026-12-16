@@ -2,7 +2,16 @@
 // Файлы режутся и ужимаются здесь, в браузере: разворот 000-NN — на левую и правую страницу,
 // обложка PPP-00 — без полей для загибов и корешка, на лицо и задник. На сервер уходят готовые
 // страницы в двух размерах: крупная для «Крупно» и маленькая для телефона
-(function () {
+(function (mount) {
+  'use strict';
+
+  if (window.rigsWorkspace && document.querySelector('[data-workspace-class]')) {
+    window.rigsWorkspace.register('layout', mount);
+  } else {
+    mount(document, undefined, function () { location.reload(); });
+  }
+
+})(function (root, signal, refresh) {
   'use strict';
 
   // Страница альбома 2456×3496: по ней находим половину разворота при любом разрешении файлов
@@ -151,6 +160,7 @@
 
   function upload(plan) {
     busy = true;
+    if (signal) root.setAttribute('data-workspace-busy', '');
     sum.querySelector('[data-lay-go]').disabled = true;
     var total = (plan.spreads.length * 2 + plan.covers.length * 2) * 2, done = 0;
     var pageW = 0, pageH = 0, ver = 0, bookId = 0;
@@ -238,13 +248,18 @@
     }).then(function () {
       window.onbeforeunload = null;
       setState(total, total, bookMode ? 'Готово, альбом на сайте' : 'Готово, макет загружен');
-      setTimeout(function () { location.reload(); }, 600);
+      return refresh();
     }).catch(function (err) {
       window.onbeforeunload = null;
       busy = false;
       setState(done, total, err.message + '. Попробуйте ещё раз: ученики пока видят прежний макет');
       var go = sum.querySelector('[data-lay-go]');
       if (go) go.disabled = false;
+    }).finally(function () {
+      busy = false;
+      var go = sum.querySelector('[data-lay-go]');
+      if (go) go.disabled = false;
+      if (signal) root.removeAttribute('data-workspace-busy');
     });
   }
-})();
+});

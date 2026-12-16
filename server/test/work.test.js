@@ -273,7 +273,8 @@ test('правки: добавить, класс возвращается диз
 });
 
 test('дизайнер по ссылке: видит нужное, не видит лишнего, действует только своими кнопками', async t => {
-  const { s, admin, id, st } = await setup(t);
+  const { s, admin, id, slug, st, kid } = await setup(t);
+  s.app.work.setCity(id, 'Нальчик');
   // класс без съёмки и отбора дизайнер видит сразу после записи, внизу «Съёмки ещё не было»; архивный не видит
   const empty = await createClass(admin, 'Гимназия', '11 «Б»');
   const old = await createClass(admin, 'Школа 5', '11 «В»');
@@ -283,6 +284,7 @@ test('дизайнер по ссылке: видит нужное, не види
   let r = await d.req('GET', link);
   assert.strictEqual(r.status, 200);
   assert.match(r.text, /11 «А»/);
+  assert.match(r.text, /Лицей · Нальчик/);
   assert.match(r.text, /Съёмки ещё не было[\s\S]*11 «Б»/);
   assert.ok(r.text.indexOf('11 «В»') === -1);
   assert.strictEqual(r.headers.get('referrer-policy'), 'no-referrer');
@@ -295,12 +297,22 @@ test('дизайнер по ссылке: видит нужное, не види
   r = await d.req('GET', link + '/c/' + id);
   assert.strictEqual(r.status, 200);
   assert.match(r.text, /Анна/);
+  assert.match(r.text, /Лицей · Нальчик/);
   assert.match(r.text, /Обложка/);
   assert.match(r.text, /Мы были &quot;вместе&quot;; навсегда/);
   // пожелание, код ученика и деньги — только у Артура
   assert.ok(r.text.indexOf('Секретное пожелание') === -1);
   assert.ok(r.text.indexOf('4821') === -1);
   assert.ok(r.text.indexOf('прибыль') === -1);
+  const share = '/f/' + slug + '/wish-share';
+  assert.strictEqual((await d.req('POST', share, { json: { shared: true } })).status, 403);
+  assert.strictEqual((await kid.req('POST', share, { json: { shared: true } })).data.wishShared, true);
+  r = await d.req('GET', link + '/c/' + id);
+  assert.match(r.text, /Пожелание себе в будущее/);
+  assert.match(r.text, /Секретное пожелание/);
+  assert.strictEqual((await kid.req('POST', share, { json: { shared: false } })).data.wishShared, false);
+  r = await d.req('GET', link + '/c/' + id);
+  assert.doesNotMatch(r.text, /Секретное пожелание/);
   // в админку ссылка не пускает
   r = await d.req('GET', '/admin/work');
   assert.strictEqual(r.status, 302);

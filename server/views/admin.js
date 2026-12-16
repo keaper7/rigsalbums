@@ -131,6 +131,7 @@ ${o.msg && MSG[o.msg] ? html`<p class="flash" role="status">${MSG[o.msg]}</p>
 </main>
 <p class="toast" role="status" aria-live="polite" hidden></p>
 <script src="/admin/static/admin.js"></script>
+${o.sess ? html`<script src="/admin/static/workspace.js"></script>` : ''}
 ${(o.scripts || []).map(src => html`<script src="${src}"></script>
 `)}</body>
 </html>
@@ -172,8 +173,8 @@ function loginPage(o) {
 // переход между ними одним нажатием
 const CLASS_TABS = [['work', 'Работа', '/work'], ['vote', 'Голосование', ''], ['photos', 'Отбор фото', '/photos'], ['layout', 'Макет', '/layout'], ['money', 'Деньги', '/work/money']];
 function classHub(c, tab, sub) {
-  return html`<a class="back" href="/admin/work?year=${c.year}">← Работа</a>
-<div class="cls-hub">
+  return html`<a class="back" data-board-back href="/admin/work?year=${c.year}">← Работа</a>
+<div class="cls-hub" data-workspace-class="${c.id}">
   <h1 class="h1 cls-hub__t">${c.school} · ${c.title}</h1>
   ${sub ? html`<p class="cls-hub__s">${sub}</p>` : ''}
   <nav class="cls-tabs" aria-label="Разделы класса">${CLASS_TABS.map(t => html`<a class="cls-tab cls-tab--${t[0]}" href="/admin/c/${c.id}${t[2]}"${tab === t[0] ? raw(' aria-current="page"') : ''}>${t[1]}</a>`)}</nav>

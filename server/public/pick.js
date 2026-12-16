@@ -1041,11 +1041,30 @@
       saver.flush().then(function () { if (!status.classList.contains('is-bad')) toast(o.saved); })
         .then(function () { btn.disabled = !canEdit(); });
     });
-    return el('section', { class: 'quote' + (o.cls ? ' ' + o.cls : '') }, [
+    var block = el('section', { class: 'quote' + (o.cls ? ' ' + o.cls : '') }, [
       el('h2', { text: o.title }),
       el('p', { class: 'muted', text: o.about }),
       ta, el('div', { class: 'quote__foot' }, [btn, status, count])
     ]);
+    if (o.key === 'wish' && S.me) {
+      var shared = el('input', { type: 'checkbox' });
+      shared.checked = Boolean(S.wishShared);
+      shared.addEventListener('change', function () {
+        var value = shared.checked;
+        shared.disabled = true;
+        var ready = value ? saver.flush().then(function () {
+          if (status.classList.contains('is-bad')) throw new Error('Сначала сохраните пожелание');
+        }) : Promise.resolve();
+        ready.then(function () { return api('/wish-share', { shared: value }); }).then(function () {
+          toast(value ? 'Пожелание доступно дизайнеру' : 'Пожелание скрыто от дизайнера');
+        }, function (error) {
+          shared.checked = Boolean(S.wishShared);
+          toast(error.message, true);
+        }).finally(function () { shared.disabled = false; });
+      });
+      block.appendChild(el('label', { class: 'wish-share' }, [shared, 'Передать пожелание дизайнеру для альбома']));
+    }
+    return block;
   }
 
   function renderQuote(box) {
@@ -1057,8 +1076,8 @@
       placeholder: 'Например: «Не важно, где мы будем, важно — что мы были вместе»'
     }));
     box.appendChild(textBlock({
-      key: 'wish', path: '/wish', max: 2000, title: '🔒 Пожелание себе в будущее', saved: 'Пожелание сохранено', cls: 'quote--wish',
-      about: 'Напиши себе пожелание, совет или послание в будущее. Его никто кроме тебя не увидит, место будет секретом, узнаешь когда получишь альбом 🫶',
+      key: 'wish', path: '/wish', max: 2000, title: 'Пожелание себе в будущее', saved: 'Пожелание сохранено', cls: 'quote--wish',
+      about: 'Напишите себе послание. Дизайнер увидит текст только с вашего разрешения.',
       placeholder: 'Что вы хотите сказать себе через 5–10 лет?'
     }));
     box.appendChild(nextNote('quote'));

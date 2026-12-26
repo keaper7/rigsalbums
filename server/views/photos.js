@@ -94,8 +94,8 @@ function adminPage(o) {
   const chat = 'Ребята, выбираем фото для выпускного альбома 📸\n\n' + link + '\n\n' +
     '1. Найдите себя в списке и придумайте код из 4 цифр. Запомните его, без кода в ваш выбор никто не зайдёт.\n' +
     '2. «Мои фото»: выберите ' + a.personal_max + ' своих фото и отметьте, какое куда в альбоме' + (rolesNeed === ROLES.length ? ' (' + places + ')' : '') + '. Если нужна доп. ретушь, напишите под фото.\n' +
-    (hasGroup ? '3. «Групповые»: это общий выбор всего класса, все видят одно и то же. Не убирайте чужие фото без причины.\n4. «Тексты»: цитата для альбома и пожелание себе в будущее, его никто из класса не увидит.\n'
-      : '3. «Тексты»: цитата для альбома и пожелание себе в будущее, его никто из класса не увидит.\n') +
+    (hasGroup ? '3. «Групповые»: это общий выбор всего класса, все видят одно и то же. Не убирайте чужие фото без причины.\n4.' : '3.') +
+    ' «Тексты»: напишите цитату для альбома и пожелание себе в будущее. Мы с дизайнером увидим оба текста.\n' +
     '\nФото на сайте только для выбора, не скриньте их.' + (a.wfolio ? ' Оригиналы: ' + a.wfolio : '') +
     '\n\nВыбор можно поменять, пока я не закрою отбор.';
   const remind = left.length ? 'Напоминаю про выбор фото для альбома. Ещё не закончили: ' + left.map(s => s.name).join(', ') + '.\n\n' + link : '';
@@ -273,7 +273,7 @@ ${o.students.some(st => (counts.get(st.id) || 0) || st.quote || st.wish) ? html`
         return html`<figure class="pk-ph"><a href="/f/${a.slug}/p/${ph.id}.jpg?v=${ph.ver}" target="_blank" rel="noopener" title="${ph.path}"><img src="/f/${a.slug}/p/${ph.id}-sm.jpg?v=${ph.ver}" alt="${ph.path}" loading="lazy"></a><figcaption><b class="${x.role ? '' : 'muted'}">${x.role ? ROLE_NAMES[x.role] : 'без места'}</b>${x.retouch ? html`<span class="pk-ret">✎ ${x.retouch}</span>` : ''}</figcaption></figure>`;
       })}</div>` : ''}
       ${st.quote ? html`<p class="pk-lab">Цитата</p><blockquote>${st.quote}</blockquote>` : ''}
-      ${st.wish ? html`<p class="pk-lab">🔒 Пожелание себе в будущее <span class="muted">(видите только вы)</span></p><blockquote class="pk-wish">${st.wish}</blockquote>` : ''}
+      ${st.wish ? html`<p class="pk-lab">Пожелание себе в будущее <span class="muted">(видно дизайнеру)</span></p><blockquote class="pk-wish">${st.wish}</blockquote>` : ''}
     </div>`;
     })}
   </details>

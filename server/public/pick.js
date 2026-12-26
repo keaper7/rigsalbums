@@ -86,7 +86,9 @@
       clearTimeout(timer);
       timer = null;
       var v = ta.value;
-      if (v === sent) return busy || Promise.resolve();
+      // При нажатии «Сохранить» сначала срабатывает blur, затем click.
+      if (busy && busy.value === v) return busy.promise;
+      if (!busy && v === sent) return Promise.resolve();
       status.textContent = 'Сохраняем…';
       status.className = 'save';
       var p = send(v, keep).then(function () {
@@ -97,7 +99,8 @@
         status.textContent = e.message;
         status.className = 'save is-bad';
       });
-      busy = p.then(function () { busy = null; });
+      busy = { value: v, promise: p };
+      p.then(function () { if (busy && busy.promise === p) busy = null; });
       return p;
     }
     ta.addEventListener('input', function () {
@@ -1041,30 +1044,11 @@
       saver.flush().then(function () { if (!status.classList.contains('is-bad')) toast(o.saved); })
         .then(function () { btn.disabled = !canEdit(); });
     });
-    var block = el('section', { class: 'quote' + (o.cls ? ' ' + o.cls : '') }, [
+    return el('section', { class: 'quote' + (o.cls ? ' ' + o.cls : '') }, [
       el('h2', { text: o.title }),
       el('p', { class: 'muted', text: o.about }),
       ta, el('div', { class: 'quote__foot' }, [btn, status, count])
     ]);
-    if (o.key === 'wish' && S.me) {
-      var shared = el('input', { type: 'checkbox' });
-      shared.checked = Boolean(S.wishShared);
-      shared.addEventListener('change', function () {
-        var value = shared.checked;
-        shared.disabled = true;
-        var ready = value ? saver.flush().then(function () {
-          if (status.classList.contains('is-bad')) throw new Error('Сначала сохраните пожелание');
-        }) : Promise.resolve();
-        ready.then(function () { return api('/wish-share', { shared: value }); }).then(function () {
-          toast(value ? 'Пожелание доступно дизайнеру' : 'Пожелание скрыто от дизайнера');
-        }, function (error) {
-          shared.checked = Boolean(S.wishShared);
-          toast(error.message, true);
-        }).finally(function () { shared.disabled = false; });
-      });
-      block.appendChild(el('label', { class: 'wish-share' }, [shared, 'Передать пожелание дизайнеру для альбома']));
-    }
-    return block;
   }
 
   function renderQuote(box) {
@@ -1077,7 +1061,7 @@
     }));
     box.appendChild(textBlock({
       key: 'wish', path: '/wish', max: 2000, title: 'Пожелание себе в будущее', saved: 'Пожелание сохранено', cls: 'quote--wish',
-      about: 'Напишите себе послание. Дизайнер увидит текст только с вашего разрешения.',
+      about: 'Пожелание сохранится автоматически и будет видно мне и дизайнеру.',
       placeholder: 'Что вы хотите сказать себе через 5–10 лет?'
     }));
     box.appendChild(nextNote('quote'));

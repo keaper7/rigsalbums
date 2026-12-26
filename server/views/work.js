@@ -6,6 +6,7 @@ const { html, raw, plural, fmtWhen, fmtTime } = require('../lib/util');
 const { layout, classHub, PHONE_ICON, TG_ICON } = require('./admin');
 const { ROLES, ROLE_NAMES } = require('../lib/photos');
 const { numbered } = require('../lib/layout');
+const { STEP_NAMES } = require('../lib/voting');
 const { LEAD_STATUSES, TEMPLATES, fill, STATUSES, STATUS_NAMES, PARTS, FIXES, FIX_NAMES, FILE_LABELS, SELF, SEASON_FIELDS, STAGES, HALVES, HALF_NAMES, DATE_KINDS, DATE_KIND_NAMES, stepOn, stageOf, upcoming } = require('../lib/work');
 
 function csrf(sess) { return html`<input type="hidden" name="_csrf" value="${sess.csrf}">`; }
@@ -328,7 +329,7 @@ ${templatesFold(o)}
 <details class="card fold" id="designers">
   <summary class="fold__h"><span><b>Доступ дизайнера</b><small>${o.designers.length ? o.designers.map(d => d.name).join(', ') : 'Ссылка для дизайнера, без пароля'}</small></span></summary>
   <div class="fold__in">
-  <p class="muted small">Вход по ссылке, без пароля. Дизайнер видит классы, съёмки, фото, цитаты и ваши правки и отмечает, что сделала. Деньги, телефоны, коды и пожелания учеников ей не видны.</p>
+  <p class="muted small">Вход по ссылке, без пароля. Дизайнер видит классы, съёмки, дизайн альбома, фотографии, цитаты, пожелания и ваши правки. Контакты учеников, коды входа и финансы скрыты.</p>
   ${o.designers.map(d => {
     const url = o.base + '/d/' + d.token;
     return html`<div class="wk-des">
@@ -918,12 +919,17 @@ function designerHome(o) {
   const home = '/d/' + o.designer.token;
   const groups = D_ORDER.map(st => [st, o.rows.filter(r => r.w.status === st && !waiting(r))]).filter(g => g[1].length);
   const later = o.rows.filter(waiting);
-  const card = r => html`<a class="row wk-row" href="${home}/c/${r.c.id}" data-find="${r.c.title} ${r.c.school} ${r.w.city}">
+  const card = r => {
+    const theme = r.vote && r.vote.picked && r.vote.picked.find(p => p.step === 'theme');
+    const design = r.w.design ? 'Индивидуальный дизайн' : theme ? theme.name : '';
+    return html`<a class="row wk-row" href="${home}/c/${r.c.id}" data-find="${r.c.title} ${r.c.school} ${r.w.city} ${design}">
     <span class="wk-row__main">
       <b>${r.c.title}</b> <span class="muted">${r.c.school}${r.w.city ? ' · ' + r.w.city : ''}</span>
+      ${design ? html`<span class="wk-design small"> · ${design}</span>` : ''}
       <span class="wk-meta">${shootIcons(r.w)}${r.pk && r.pk.total ? pkLine(r.pk) : ''}${waiting(r) ? '' : partsDots(r.w.done)}${r.open ? html`<span class="wk-warn">${fixesN(r.open)}</span>` : ''}</span>
     </span>
   </a>`;
+  };
   const body = html`<h1 class="h1">Классы</h1>
 <p class="muted small wk-lead">Сверху классы с новыми правками. Один силуэт: индивидуальная съёмка, три: групповая. Красный: даты нет, жёлтый: дата назначена, зелёный: отсняли.</p>
 ${o.rows.length ? '' : html`<div class="card empty"><h2 class="h">Пока классов нет</h2><p class="muted">Они появятся, когда Артур запишет класс.</p></div>`}
@@ -936,6 +942,25 @@ ${later.length ? html`<section class="group" data-group><h2 class="group__h">С�
   return dlayout({ title: 'Классы', designer: o.designer, home: home, body: body });
 }
 
+// При переголосовании меняется только выбранный этап. Остальные итоги уже можно использовать.
+function designerDesign(design, vote) {
+  const steps = vote ? Object.keys(vote.results) : [];
+  if (!steps.length && !design) return '';
+  function choice(step) {
+    const { option, manual, tie } = vote.results[step];
+    if (vote.open.includes(step)) return html`<span class="muted">Идёт голосование</span>`;
+    if (!option) return html`<span class="muted">${tie.length ? 'Поровну — ' + tie.map(o => o.name).join(' и ') : 'Нет голосов'}</span>`;
+    return html`<b>${option.name}${step === 'color' && option.plus ? ' + чёрный и белый' : ''}</b>
+      ${manual ? html`<small>Выбрал Артур</small>` : ''}
+      ${step === 'theme' && option.covers === 2 ? html`<small>У этой темы две обложки. Вариант уточните у Артура.</small>` : ''}`;
+  }
+  return html`<section class="card wk-album-design">
+    <h2 class="h">Дизайн альбома</h2>
+    ${design ? html`<div class="wk-dnote"><b>Индивидуальный дизайн</b><p>${design}</p></div>` : ''}
+    ${steps.length ? html`<dl>${steps.map(step => html`<div><dt>${STEP_NAMES[step]}</dt><dd>${choice(step)}</dd></div>`)}</dl>` : ''}
+  </section>`;
+}
+
 function designerClass(o) {
   const home = '/d/' + o.designer.token;
   const api = home + '/c/' + o.cls.id;
@@ -946,6 +971,7 @@ function designerClass(o) {
   // по номерам, как в макете: обложка ученика 003 — файл 003-00
   const nums = new Map(numbered(pk ? pk.students : []).map(s => [s.id, s.num]));
   const students = (pk ? pk.students : []).slice().sort((a, b) => nums.get(a.id) - nums.get(b.id));
+  const wishes = students.filter(s => s.wish).length;
   const quotes = students.filter(s => s.quote);
   const allQuotes = quotes.map(s => numLabel(nums.get(s.id)) + ' ' + s.name + '\n' + s.quote).join('\n\n');
   const body = html`<a class="back" href="${home}">← Все классы</a>
@@ -967,12 +993,12 @@ function designerClass(o) {
   <div class="wk-parts">${PARTS.map(p => html`<label class="check check--sm"><input type="checkbox" data-part="${p[0]}" data-url="${api}/part"${w.done[p[0]] ? raw(' checked') : ''}><span>${p[1]}</span></label>`)}</div>
 </section>
 
+${designerDesign(w.design, o.vote)}
 ${layoutCard(o.lay, api + '/layout', true)}
 ${w.folder ? html`<section class="card wk-folder">
   <div class="wk-lay__t"><h2 class="h">Фото класса</h2><p class="muted small">Готовые фото класса в wfolio</p></div>
   <a class="b b--main" href="${w.folder}" target="_blank" rel="noopener">Скачать фото класса</a>
 </section>` : ''}
-${w.design ? html`<section class="card wk-dnote"><h2 class="h">Индивидуальный дизайн</h2><p>${w.design}</p></section>` : ''}
 
 ${open.length ? html`<section class="card wk-open" id="fixes">
   <div class="card__h"><h2 class="h">Правки</h2><span class="chip chip--warn">${open.length}</span></div>
@@ -984,7 +1010,7 @@ ${open.length ? html`<section class="card wk-open" id="fixes">
 </section>` : ''}
 
 <section class="card" id="students">
-  <div class="card__h"><h2 class="h">Ученики</h2><span class="muted small">${students.length ? 'цитат: ' + quotes.length + ' из ' + students.length : ''}</span></div>
+  <div class="card__h wk-students-head"><h2 class="h">Ученики</h2><span class="muted small">${students.length ? 'Цитаты ' + quotes.length + '/' + students.length + ' · Пожелания ' + wishes + '/' + students.length : ''}</span></div>
   ${quotes.length ? html`<div class="two wk-qbtns">
     <a class="b b--sm" href="${api}/quotes.csv" download>Скачать таблицу цитат</a>
     <button class="b b--sm" type="button" data-copy="${allQuotes}">Скопировать все цитаты</button>
@@ -996,7 +1022,7 @@ ${open.length ? html`<section class="card wk-open" id="fixes">
     ${thumbs(pk, st)}
     ${retouchLine(pk, st)}
     ${st.quote ? html`<blockquote class="wk-q">${st.quote}</blockquote><button class="wk-copy" type="button" data-copy="${st.quote}">Скопировать цитату</button>` : html`<p class="muted small">Цитаты пока нет</p>`}
-    ${st.wish_shared && st.wish ? html`<p class="wk-lab">Пожелание себе в будущее</p><blockquote class="wk-q">${st.wish}</blockquote><button class="wk-copy" type="button" data-copy="${st.wish}">Скопировать пожелание</button>` : ''}
+    ${st.wish ? html`<p class="wk-lab">Пожелание себе в будущее</p><blockquote class="wk-q">${st.wish}</blockquote><button class="wk-copy" type="button" data-copy="${st.wish}">Скопировать пожелание</button>` : ''}
   </div>`;
   }) : html`<p class="muted small">Список учеников появится, когда Артур начнёт отбор фото.</p>`}
 </section>

@@ -1169,8 +1169,18 @@ p.link code { display: inline-block; max-width: 100%; word-break: break-all; tex
 .wk-folder { display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; border: 1.5px solid var(--ok); }
 .wk-folder .b { flex: 0 0 auto; }
 @media (max-width: 520px) { .wk-folder .b { width: 100%; text-align: center; } }
-.wk-dnote { background: #F5F1FA; }
-.wk-dnote p { margin-top: 6px; font-weight: 700; color: #6A4C93; }
+.wk-students-head { flex-wrap: wrap; row-gap: 4px; }
+.wk-album-design { overflow-wrap: anywhere; }
+.wk-dnote { background: #F5F1FA; border-radius: 12px; margin-top: 12px; padding: 10px 12px; }
+.wk-dnote b { color: #6A4C93; font-size: 14px; }
+.wk-dnote p { margin-top: 4px; white-space: pre-wrap; }
+.wk-album-design dl { margin: 12px 0 0; }
+.wk-album-design dl > div { display: grid; grid-template-columns: 30% 1fr; gap: 2px 12px; }
+.wk-album-design dl > div + div { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.wk-album-design dt, .wk-album-design small { color: var(--ink-2); font-size: 14px; }
+.wk-album-design dd { margin: 0; min-width: 0; }
+.wk-album-design small { display: block; }
+@media (max-width: 520px) { .wk-album-design dl > div { grid-template-columns: 1fr; } }
 /* Альбомы на сайте */
 .bk-admin { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 14px; }
 .bk-admin li { display: flex; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }

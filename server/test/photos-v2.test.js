@@ -287,7 +287,7 @@ test('места в альбоме, доп. ретушь, пожелание и 
   assert.strictEqual(r.data.retouch[p[1]].length, 500);
   await retouch(p[1], '');
 
-  // Цитата в несколько абзацев и пожелание; пожелание видит только сам ученик
+  // Цитата в несколько абзацев и пожелание; другие ученики не видят пожелание
   const long = 'Первый абзац.\r\n\r\nВторой абзац. ' + 'а'.repeat(1500);
   r = await kid.req('POST', '/f/' + slug + '/quote', { json: { text: long } });
   assert.strictEqual(r.data.quote, long.replace(/\r\n/g, '\n'));
@@ -309,6 +309,8 @@ test('места в альбоме, доп. ретушь, пожелание и 
   assert.match(r.text, /✎ убрать прыщик на лбу/);
   assert.match(r.text, /Пожелание себе в будущее/);
   assert.match(r.text, /Не бросай рисовать/);
+  assert.match(r.text, /видно дизайнеру/);
+  assert.doesNotMatch(r.text, /видите только вы/);
   assert.match(r.text, /ждут ретуши: 1/);
   assert.match(r.text, /Ещё не закончили: Тимур, Зарина\./);
 

@@ -25,7 +25,7 @@ async function setup(t) {
   await kid.req('POST', '/f/' + slug + '/pick', { json: { photo: a.data.id, on: true } });
   await kid.req('POST', '/f/' + slug + '/role', { json: { photo: a.data.id, role: 'cover' } });
   await kid.req('POST', '/f/' + slug + '/quote', { json: { text: 'Мы были "вместе"; навсегда' } });
-  await kid.req('POST', '/f/' + slug + '/wish', { json: { text: 'Секретное пожелание' } });
+  await kid.req('POST', '/f/' + slug + '/wish', { json: { text: 'Не бросай рисовать' } });
   return { s, admin, id, slug, st, kid, photo: a.data.id };
 }
 
@@ -300,19 +300,11 @@ test('дизайнер по ссылке: видит нужное, не види
   assert.match(r.text, /Лицей · Нальчик/);
   assert.match(r.text, /Обложка/);
   assert.match(r.text, /Мы были &quot;вместе&quot;; навсегда/);
-  // пожелание, код ученика и деньги — только у Артура
-  assert.ok(r.text.indexOf('Секретное пожелание') === -1);
-  assert.ok(r.text.indexOf('4821') === -1);
-  assert.ok(r.text.indexOf('прибыль') === -1);
-  const share = '/f/' + slug + '/wish-share';
-  assert.strictEqual((await d.req('POST', share, { json: { shared: true } })).status, 403);
-  assert.strictEqual((await kid.req('POST', share, { json: { shared: true } })).data.wishShared, true);
-  r = await d.req('GET', link + '/c/' + id);
   assert.match(r.text, /Пожелание себе в будущее/);
-  assert.match(r.text, /Секретное пожелание/);
-  assert.strictEqual((await kid.req('POST', share, { json: { shared: false } })).data.wishShared, false);
-  r = await d.req('GET', link + '/c/' + id);
-  assert.doesNotMatch(r.text, /Секретное пожелание/);
+  assert.match(r.text, /data-copy="Не бросай рисовать"/);
+  assert.match(r.text, /Пожелания 1\/2/);
+  assert.doesNotMatch(r.text, /4821|прибыль/);
+  assert.strictEqual((await kid.req('GET', '/f/' + slug + '/state')).data.wishShared, undefined);
   // в админку ссылка не пускает
   r = await d.req('GET', '/admin/work');
   assert.strictEqual(r.status, 302);
@@ -373,6 +365,75 @@ test('дизайнер по ссылке: видит нужное, не види
   assert.strictEqual(r.status, 403);
   r = await d.req('GET', '/d/' + 'x'.repeat(32));
   assert.strictEqual(r.status, 404);
+});
+
+test('дизайнер видит сохранённые пожелания независимо от старой галочки, без контактов и кодов', async t => {
+  const { s, admin, id, kid, slug, st } = await setup(t);
+  const db = s.app.store.db;
+  // Имитируем базу до обновления. Одна запись с галочкой и одна без неё.
+  db.exec('ALTER TABLE pk_students ADD COLUMN wish_shared INTEGER NOT NULL DEFAULT 0');
+  db.prepare("UPDATE pk_students SET wish_shared = 1, wish = 'Помни про друзей' WHERE id = ?").run(st[1].id);
+  db.prepare("UPDATE pk_students SET phone = '+79000000042', telegram = '@hidden_contact' WHERE id = ?").run(st[0].id);
+  const link = await designerLink(s, admin) + '/c/' + id;
+  const d = client(s.base);
+  const read = async () => (await d.req('GET', link)).text;
+  let page = await read();
+  assert.match(page, /Не бросай рисовать/);
+  assert.match(page, /Помни про друзей/);
+  assert.doesNotMatch(page, /79000000042|hidden_contact|4821/);
+  assert.doesNotMatch((await d.req('GET', link + '/quotes.csv')).text, /Не бросай|Помни про друзей/);
+  const save = text => kid.req('POST', '/f/' + slug + '/wish', { json: { text } });
+  assert.strictEqual((await save('Пиши <чаще> "друзьям"')).status, 200);
+  page = await read();
+  assert.match(page, /data-copy="Пиши &lt;чаще&gt; &quot;друзьям&quot;"/);
+  assert.doesNotMatch(page, /Не бросай рисовать|<чаще>/);
+  assert.strictEqual((await save('')).status, 200);
+  assert.doesNotMatch(await read(), /Пиши/);
+  await admin.post('/admin/c/' + id + '/photos/close');
+  assert.strictEqual((await save('Позднее изменение')).status, 409);
+  assert.match(await read(), /Помни про друзей/);
+  assert.strictEqual((await kid.req('POST', '/f/' + slug + '/wish-share', { json: { shared: false } })).status, 404);
+});
+
+test('дизайн у дизайнера совпадает с голосованием, включая ничью, выбор Артура и переголосование', async t => {
+  const s = await start();
+  t.after(() => s.stop());
+  const admin = await adminLogin(s.base);
+  const id = await createClass(admin, 'Лицей', '11 «Г»');
+  const link = await designerLink(s, admin);
+  const d = client(s.base);
+  const read = async () => (await d.req('GET', link + '/c/' + id)).text;
+  const act = (path, form) => admin.post('/admin/c/' + id + '/' + path, form);
+  const vote = (voter, step, key) => s.app.store.addVote(+id, voter, step, key);
+  assert.doesNotMatch(await read(), /Дизайн альбома/);
+  await act('open', { duration_min: '60' });
+  vote('a', 'theme', 'neon');
+  vote('a', 'color', 'red');
+  vote('a', 'place', 'studio');
+  vote('a', 'wear', 'casual');
+  vote('b', 'wear', 'classicwear');
+  let page = await read();
+  assert.match(page, /Идёт голосование/);
+  assert.doesNotMatch(page, /NEON/);
+  await act('close');
+  page = await read();
+  assert.match(page, /Дизайн альбома[\s\S]*NEON[\s\S]*две обложки/);
+  assert.match(page, /Студия/);
+  assert.match(page, /Поровну — Классика и Повседневка/);
+  assert.match(page, /бордовый, кирпичный \+ чёрный и белый/);
+  assert.match((await d.req('GET', link)).text, /NEON/);
+  await act('pick', { step: 'theme', option: 'classic' });
+  await act('work/design', { on: '1', design: 'Дополнить обложку рисунком' });
+  await act('revote', { step: 'color', duration_min: '60' });
+  page = await read();
+  assert.match(page, /Индивидуальный дизайн[\s\S]*Дополнить обложку рисунком/);
+  assert.match(page, /CLASSIC[\s\S]*Выбрал Артур/);
+  assert.match(page, /Цвет одежды[\s\S]*Идёт голосование/);
+  assert.doesNotMatch(page, /NEON|бордовый|две обложки/);
+  await act('close');
+  assert.match(await read(), /Нет голосов/);
+  s.app.store.updateClass(+id, { hidden: ['theme:classic', 'theme:neon'] });
+  assert.doesNotMatch(await read(), /CLASSIC|NEON/);
 });
 
 test('ученик меняет цитату, когда дизайнер уже начала: правка появляется сама, без дублей', async t => {

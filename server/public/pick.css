@@ -229,8 +229,6 @@ button { cursor: pointer; }
 .quote--wish textarea { background: #F4EFE7; color: var(--ink); border-color: transparent; }
 .quote--wish .save { color: rgba(255, 255, 255, .85); }
 .quote--wish .save.is-ok { color: #9fd3b4; }
-.wish-share { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; }
-.wish-share input { flex: 0 0 auto; margin: .25em 0 0; accent-color: white; }
 
 .lb__note { margin: 0; padding: 6px 16px 0; text-align: center; color: rgba(255, 255, 255, .6); font-size: 12.5px; font-weight: 600; }
 .lb__roles { display: flex; flex-wrap: wrap; justify-content: center; padding: 8px 12px 0; }

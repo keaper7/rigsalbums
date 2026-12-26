@@ -497,6 +497,17 @@ class Photos {
     this.db.prepare('UPDATE pk_students SET retouch_done_at = ? WHERE class_id = ? AND id = ?').run(on ? Date.now() : null, classId, studentId);
   }
 
+  markAllRetouched(classId, studentIds) {
+    this.db.prepare(`UPDATE pk_students SET retouch_done_at = ?
+      WHERE class_id = ? AND retouch_done_at IS NULL AND id IN (SELECT value FROM json_each(?))`)
+      .run(Date.now(), classId, JSON.stringify(studentIds));
+  }
+
+  retouchedIds(classId) {
+    return this.db.prepare('SELECT id FROM pk_students WHERE class_id = ? AND retouch_done_at IS NOT NULL')
+      .all(classId).map(row => row.id);
+  }
+
   retouchChanged(studentId) {
     this.db.prepare('UPDATE pk_students SET retouch_done_at = NULL WHERE id = ?').run(studentId);
   }

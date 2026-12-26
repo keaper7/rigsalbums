@@ -86,6 +86,9 @@ function adminPage(o) {
   // «Всё выбрал» — свои фото до лимита, места отмечены, цитата и пожелание написаны
   const finished = s => (counts.get(s.id) || 0) >= a.personal_max && rolesOf(s) >= rolesNeed && !!s.quote && !!s.wish;
   const retouchWait = o.students.filter(s => (o.picks.get(s.id) || []).some(x => x.retouch) && !s.retouch_done_at).length;
+  const withPhotos = o.students.filter(s => counts.get(s.id) > 0);
+  const retouched = withPhotos.filter(s => s.retouch_done_at).length;
+  const allDone = retouched === withPhotos.length;
   const done = o.students.filter(finished).length;
   const left = o.students.filter(s => !finished(s));
   const hasGroup = sections.some(s => o.isGroup(s));
@@ -255,8 +258,17 @@ ${o.err ? html`<p class="flash flash--err" role="alert">${o.err}</p>` : ''}
 ${teacherCard(o)}
 
 ${o.students.some(st => (counts.get(st.id) || 0) || st.quote || st.wish) ? html`<section class="card">
-  <details class="pk-picks" open>
-    <summary><b class="h">Что выбрали ученики</b><small class="muted">фото с местом в альбоме, доп. ретушь, цитата и пожелание${retouchWait ? html` · <b class="pk-warn">ждут ретуши: ${retouchWait}</b>` : ''}</small></summary>
+  <details class="pk-picks" id="retouch" open>
+    <summary><b class="h">Что выбрали ученики</b><small class="muted">фото с местом в альбоме, доп. ретушь, цитата и пожелание</small></summary>
+    ${withPhotos.length ? html`<form class="pk-retouch" method="post" action="/admin/c/${c.id}/photos/retouched" data-retouch-all>
+      ${csrf(o.sess)}<input type="hidden" name="student" value="all"><input type="hidden" name="on" value="1">
+      <input type="hidden" name="check" value="${o.retouchCheck}">
+      <div role="status"><b>Ретушь</b> <span data-retouch-count>Обработано ${retouched} из ${withPhotos.length}</span>
+        <small class="pk-warn" data-retouch-wait${retouchWait ? '' : raw(' hidden')}>${retouchWait ? 'Ждут доп. ретуши: ' + retouchWait : ''}</small>
+      </div>
+      <button class="b b--sm ${allDone ? 'is-done' : 'b--main'}" type="submit"${allDone ? raw(' disabled') : ''}
+        data-confirm="${c.school} · ${c.title}\nУчеников с личными фото: ${withPhotos.length}. Отметить всех как обработанных?">${allDone ? '✓ Все обработаны' : 'Отметить всех'}</button>
+    </form>` : ''}
     ${o.students.map(st => {
       const list = (o.picks.get(st.id) || []).filter(x => o.byId.has(x.id));
       if (!list.length && !st.quote && !st.wish) return '';
@@ -267,7 +279,10 @@ ${o.students.some(st => (counts.get(st.id) || 0) || st.quote || st.wish) ? html`
       list.sort((x, y) => order(x) - order(y));
       return html`<div class="pk-pick${wants && !doneR ? ' is-wait' : ''}" id="st-${st.id}">
       <div class="pk-pick__h"><p><b>${st.name}</b> <small class="muted">${list.length} из ${a.personal_max}</small></p>
-      ${list.length ? html`<form method="post" action="/admin/c/${c.id}/photos/retouched" class="inline">${csrf(o.sess)}<input type="hidden" name="student" value="${st.id}"><input type="hidden" name="on" value="${doneR ? '0' : '1'}"><button class="b b--sm${doneR ? ' is-done' : ''}" type="submit">${doneR ? '✓ Обработан' : 'Отметить: обработан'}</button></form>` : ''}</div>
+      ${list.length ? html`<form method="post" action="/admin/c/${c.id}/photos/retouched" class="inline" data-retouch-one>
+        ${csrf(o.sess)}<input type="hidden" name="student" value="${st.id}"><input type="hidden" name="on" value="${doneR ? '0' : '1'}">
+        <button class="b b--sm${doneR ? ' is-done' : ''}" type="submit" aria-pressed="${String(doneR)}">${doneR ? '✓ Обработан' : 'Отметить: обработан'}</button>
+      </form>` : ''}</div>
       ${list.length ? html`<div class="pk-thumbs">${list.map(x => {
         const ph = o.byId.get(x.id);
         return html`<figure class="pk-ph"><a href="/f/${a.slug}/p/${ph.id}.jpg?v=${ph.ver}" target="_blank" rel="noopener" title="${ph.path}"><img src="/f/${a.slug}/p/${ph.id}-sm.jpg?v=${ph.ver}" alt="${ph.path}" loading="lazy"></a><figcaption><b class="${x.role ? '' : 'muted'}">${x.role ? ROLE_NAMES[x.role] : 'без места'}</b>${x.retouch ? html`<span class="pk-ret">✎ ${x.retouch}</span>` : ''}</figcaption></figure>`;

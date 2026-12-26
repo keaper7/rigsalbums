@@ -482,6 +482,14 @@ form.inline { display: inline-block; margin: 4px 4px 0 0; }
 .pk-picks > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .pk-picks > summary::-webkit-details-marker { display: none; }
 .pk-picks > summary small { font-size: 13px; }
+.pk-picks { scroll-margin-top: 84px; }
+.pk-retouch { margin: 14px 0 4px; padding: 12px; border-radius: 12px; background: var(--paper); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pk-retouch span { margin-left: 6px; color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.pk-retouch small { display: block; font-weight: 700; }
+.pk-retouch button:disabled { cursor: default; }
+.pk-picks[aria-busy="true"] button { cursor: progress; }
+.pk-retouch-error { margin-top: 6px; color: var(--wine-2); font-size: 14px; font-weight: 700; }
+@media (max-width: 470px) { .pk-retouch button { width: 100%; } }
 .pk-pick { padding: 12px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 84px; }
 .pk-pick:last-child { border-bottom: 0; }
 .pk-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

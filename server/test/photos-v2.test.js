@@ -241,6 +241,62 @@ test('админ удаляет ученика с контактами, сохр
   assert.ok(photos.student(id, newStudent.id));
 });
 
+test('ретушь одним действием только для текущих личных выборов класса', async t => {
+  const { s, admin, id, up, st } = await setup(t);
+  const photos = s.app.photos;
+  const url = '/admin/c/' + id + '/photos';
+  const read = async () => (await admin.req('GET', url)).text;
+  const save = form => admin.req('POST', url + '/retouched', {
+    form: { _csrf: admin.csrf, ...form }, headers: { accept: 'application/json' }
+  });
+  const check = html => /name="check" value="([a-f0-9]+)"/.exec(html)[1];
+  assert.doesNotMatch(await read(), /data-retouch-all/);
+  const album = photos.album(id);
+  const a = await up('Девочки/1.jpg');
+  const b = await up('Парни/2.jpg');
+  const c = await up('Общие/3.jpg');
+  photos.setPersonal(album, st[0].id, a, true);
+  photos.setPersonal(album, st[1].id, b, true);
+  photos.setPersonal(album, st[2].id, c, true);
+  photos.updateAlbum(id, { group_sections: ['Общие'] });
+  photos.setRetouch(album, st[0].id, a, 'Поправить волосы');
+  const other = await createClass(admin, 'Другая школа', '11 «Б»');
+  await admin.req('GET', '/admin/c/' + other + '/photos');
+  photos.setStudents(+other, 'Анна');
+  const otherStudent = photos.students(+other)[0];
+  const page = await read();
+  assert.match(page, /Обработано 0 из 2/);
+  assert.match(page, /Ждут доп\. ретуши: 1/);
+  const work = await admin.req('GET', '/admin/c/' + id + '/work');
+  assert.match(work.text, /photos#retouch">отметить в отборе/);
+  const all = { student: 'all', on: '1', check: check(page) };
+  assert.equal((await admin.post('/admin/c/' + other + '/photos/retouched', all)).status, 409);
+  assert.equal((await save({ ...all, check: '' })).status, 409);
+  assert.equal((await save({ ...all, on: '0' })).status, 409);
+  assert.equal((await save({ ...all, student: otherStudent.id })).status, 409);
+  assert.equal((await client(s.base).req('POST', url + '/retouched', { form: all })).status, 403);
+  assert.equal((await save({ ...all, _csrf: '' })).status, 403);
+  const result = await save(all);
+  assert.equal(result.status, 200);
+  assert.deepStrictEqual(result.data.done.sort(), [st[0].id, st[1].id].sort());
+  assert.equal(photos.student(+other, otherStudent.id).retouch_done_at, null);
+  const markedAt = photos.student(id, st[0].id).retouch_done_at;
+  assert.ok(markedAt);
+  assert.equal((await save(all)).status, 200);
+  assert.equal(photos.student(id, st[0].id).retouch_done_at, markedAt);
+  assert.match(await read(), /✓ Все обработаны/);
+  assert.deepStrictEqual((await save({ ...all, student: st[1].id, on: '0' })).data.done, [st[0].id]);
+  photos.setRetouch(album, st[0].id, a, 'Новая просьба');
+  assert.equal((await save(all)).status, 409);
+  assert.deepStrictEqual(photos.retouchedIds(id), []);
+  const updated = await read();
+  assert.match(updated, /Ждут доп\. ретуши: 1/);
+  const fallback = await admin.post(url + '/retouched', { ...all, check: check(updated) });
+  assert.equal(fallback.status, 303);
+  assert.match(fallback.headers.get('location'), /#retouch$/);
+  assert.doesNotMatch(await read(), /Ждут доп\. ретуши/);
+});
+
 test('места в альбоме, доп. ретушь, пожелание и раскладка с именами по местам', async t => {
   const { s, admin, id, slug, up, st } = await setup(t);
   const p = [];
@@ -311,7 +367,7 @@ test('места в альбоме, доп. ретушь, пожелание и 
   assert.match(r.text, /Не бросай рисовать/);
   assert.match(r.text, /видно дизайнеру/);
   assert.doesNotMatch(r.text, /видите только вы/);
-  assert.match(r.text, /ждут ретуши: 1/);
+  assert.match(r.text, /Ждут доп\. ретуши: 1/);
   assert.match(r.text, /Ещё не закончили: Тимур, Зарина\./);
 
   // Артур отметил «обработан»; ученик поменял ретушь — отметка снялась
@@ -322,7 +378,7 @@ test('места в альбоме, доп. ретушь, пожелание и 
   assert.ok(done());
   r = await admin.req('GET', '/admin/c/' + id + '/photos');
   assert.match(r.text, /✓ Обработан/);
-  assert.doesNotMatch(r.text, /ждут ретуши/);
+  assert.doesNotMatch(r.text, /Ждут доп\. ретуши/);
   await retouch(p[0], 'убрать прыщик на лбу'); // тот же текст — не изменение
   assert.ok(done());
   await retouch(p[0], 'убрать прыщик и подправить брови');

@@ -1405,12 +1405,18 @@ function createApp(cfg) {
     return photos.ensureAlbum(cls.id, slugify(cls.title + '-' + cls.school).slice(0, 30) + '-' + randomCode(6));
   }
 
+  // Не отмечаем новую выборку, если после открытия страницы поменялись фото, роли или просьбы о ретуши.
+  function retouchCheck(classId, picks) {
+    return crypto.createHmac('sha256', auth.secret)
+      .update(JSON.stringify([classId, Array.from(picks)])).digest('hex');
+  }
+
   function photosView(ctx, cls, extra) {
     const album = albumFor(cls);
     const list = photos.photos(cls.id);
     const students = photos.students(cls.id);
-    const picks = new Map(students.map(s => [s.id, photos.personalInfo(s.id, album)]));
-    const counts = new Map(students.map(s => [s.id, picks.get(s.id).length]));
+    const picks = photos.personalByStudent(album);
+    const counts = new Map(students.map(s => [s.id, picks.get(s.id)?.length || 0]));
     const group = photos.group(cls.id, album);
     const inGroup = new Set(group.map(g => g.photo_id));
     const byId = new Map(list.map(p => [p.id, p]));
@@ -1423,7 +1429,7 @@ function createApp(cfg) {
       cls: cls, album: photos.album(cls.id), photos: list, teacher: teacher,
       isTeacher: s => photos.isTeacherSection(s), students: students, counts: counts, groupCount: group.length, log: log,
       disk: photos.disk(), usage: photos.usage(cls.id), cloudUsage: photos.cloudUsage(cls.id), picks: picks, byId: byId,
-      openPhotoSection: ctx.q('photo_section'),
+      openPhotoSection: ctx.q('photo_section'), retouchCheck: retouchCheck(cls.id, picks),
       isGroup: s => photos.isGroupSection(album, s), sess: ctx.sess, base: baseUrl(ctx), msg: ctx.q('m')
     }, extra || {}));
   }
@@ -1488,10 +1494,28 @@ function createApp(cfg) {
     pback(ctx, cls, 'pinreset');
   });
 
-  pact('retouched', (ctx, cls) => {
-    const sid = +ctx.form.student;
-    photos.setRetouchDone(cls.id, sid, ctx.form.on === '1');
-    back(ctx, '/admin/c/' + cls.id + '/photos#st-' + sid);
+  pact('retouched', (ctx, cls, album) => {
+    const json = ctx.req.headers.accept === 'application/json';
+    const all = ctx.form.student === 'all';
+    const sid = Number(ctx.form.student);
+    const on = ctx.form.on === '1';
+    const result = store.tx(() => {
+      const picks = photos.personalByStudent(album);
+      if ((all || ctx.form.check !== undefined) && ctx.form.check !== retouchCheck(cls.id, picks)) {
+        return { error: 'Выбор учеников изменился. Обновите страницу и проверьте фото перед отметкой.' };
+      }
+      if (all && on) {
+        photos.markAllRetouched(cls.id, Array.from(picks.keys()));
+      } else if (picks.has(sid) && (on || ctx.form.on === '0')) {
+        photos.setRetouchDone(cls.id, sid, on);
+      } else {
+        return { error: 'Проверьте ученика и выбранные фото.' };
+      }
+      return { done: photos.retouchedIds(cls.id) };
+    });
+    if (json) return H.json(ctx.res, result.error ? 409 : 200, result);
+    if (result.error) return page(ctx, 409, photosView(ctx, cls, { err: result.error }));
+    back(ctx, '/admin/c/' + cls.id + '/photos#' + (all ? 'retouch' : 'st-' + sid));
   });
 
   pact('slim', (ctx, cls, album) => {

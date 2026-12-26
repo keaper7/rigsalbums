@@ -22,6 +22,82 @@
 
   function $(s, root) { return (root || pageRoot).querySelector(s); }
 
+  // Отметки ретуши сохраняем без повторной загрузки списка и миниатюр.
+  var bulk = $('[data-retouch-all]');
+  if (bulk) {
+    var picks = bulk.closest('.pk-picks');
+    var rows = Array.from(picks.querySelectorAll('[data-retouch-one]'));
+    var bulkButton = $('button', bulk);
+    var error = document.createElement('p');
+    error.className = 'pk-retouch-error';
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+
+    function paintRetouch(ids) {
+      var done = new Set(ids);
+      var processed = 0, waiting = 0;
+      rows.forEach(function (form) {
+        var marked = done.has(Number(form.elements.student.value));
+        var row = form.closest('.pk-pick');
+        var needsRetouch = !marked && !!$('.pk-ret', row);
+        if (marked) processed++;
+        if (needsRetouch) waiting++;
+        if (form.elements.on.value === (marked ? '0' : '1')) return;
+        row.classList.toggle('is-wait', needsRetouch);
+        form.elements.on.value = marked ? '0' : '1';
+        var button = $('button', form);
+        button.classList.toggle('is-done', marked);
+        button.setAttribute('aria-pressed', String(marked));
+        button.textContent = marked ? '✓ Обработан' : 'Отметить: обработан';
+      });
+      $('[data-retouch-count]', bulk).textContent = 'Обработано ' + processed + ' из ' + rows.length;
+      var wait = $('[data-retouch-wait]', bulk);
+      wait.hidden = !waiting;
+      wait.textContent = waiting ? 'Ждут доп. ретуши: ' + waiting : '';
+      var allDone = processed === rows.length;
+      bulkButton.textContent = allDone ? '✓ Все обработаны' : 'Отметить всех';
+      bulkButton.classList.toggle('is-done', allDone);
+      bulkButton.classList.toggle('b--main', !allDone);
+    }
+
+    picks.addEventListener('submit', async function (event) {
+      var form = event.target;
+      if (!form.matches('[data-retouch-all], [data-retouch-one]')) return;
+      event.preventDefault();
+      function showError(message) {
+        error.textContent = message;
+        (form === bulk ? bulk : form.closest('.pk-pick__h')).after(error);
+        error.hidden = false;
+      }
+      if (busy) return showError('Дождитесь окончания операции с фото и попробуйте ещё раз.');
+      var data = new URLSearchParams(new FormData(form));
+      data.set('check', bulk.elements.check.value);
+      error.hidden = true;
+      setBusy(true);
+      picks.setAttribute('aria-busy', 'true');
+      var buttons = picks.querySelectorAll('button[type="submit"]');
+      buttons.forEach(function (button) { button.disabled = true; });
+      try {
+        var response = await fetch(form.action, {
+          method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' },
+          body: data, signal: AbortSignal.timeout(15000)
+        });
+        var result = await response.json().catch(function () { return {}; });
+        if (!response.ok || !Array.isArray(result.done)) {
+          throw new Error(result.error || (response.status === 403 ? 'Обновите страницу и войдите в админку.' : ''));
+        }
+        paintRetouch(result.done);
+      } catch (e) {
+        showError(e.name === 'Error' && e.message ? e.message : 'Не удалось подтвердить отметку. Обновите страницу и проверьте результат.');
+      } finally {
+        buttons.forEach(function (button) { button.disabled = false; });
+        bulkButton.disabled = bulkButton.classList.contains('is-done');
+        picks.removeAttribute('aria-busy');
+        setBusy(false);
+      }
+    }, { signal: signal });
+  }
+
   // Контакты не попадают в HTML, который админка сохраняет для работы без сети.
   var contactStatus = $('[data-pk-contacts]');
   var contactLinks = $('[data-pk-contact-links]');

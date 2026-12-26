@@ -513,7 +513,7 @@ function stepHint(o, key) {
       ? html`<small class="muted">ученики выбирают фото: ${pk.done}/${pk.total} закончили${pk.closed ? ', закрыт' : ''}${t} · <a href="/admin/c/${o.cls.id}/photos">открыть</a></small>`
       : html`<small class="muted">ученики выбирают фото · <a class="wk-mk" href="/admin/c/${o.cls.id}/photos">создать выборку</a></small>`;
   }
-  if (key === 'extra' && pk && pk.retouchWait) return html`<small class="wk-warn">ждут: ${pk.retouchWait} · <a href="/admin/c/${o.cls.id}/photos">отметить в отборе</a></small>`;
+  if (key === 'extra' && pk && pk.retouchWait) return html`<small class="wk-warn">ждут: ${pk.retouchWait} · <a href="/admin/c/${o.cls.id}/photos#retouch">отметить в отборе</a></small>`;
   if (key === 'check' || key === 'checked') {
     const l = o.lay;
     if (key === 'checked') return l && l.ver && l.total && l.checked === l.total && !l.fixes && !stepOn(o.w, 'checked') ? html`<small class="wk-ok">все ученики проверили, правок нет · можно отмечать</small>` : '';
